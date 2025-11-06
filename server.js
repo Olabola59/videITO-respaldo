@@ -4,6 +4,7 @@ import cors from "cors";
 
 import authRoutes from "./src/routes/auth.routes.js";
 import videoRoutes from "./src/routes/video.routes.js";
+import userRoutes from "./src/routes/user.routes.js"
 
 dotenv.config();
 
@@ -17,6 +18,7 @@ app.use(express.json());
 // Rutas principales
 app.use("/api/auth", authRoutes);
 app.use("/api/videos", videoRoutes);
+app.use("/api/usuario", userRoutes);
 
 // Servidor
 app.listen(PORT, () => {
