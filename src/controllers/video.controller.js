@@ -1,5 +1,6 @@
 import axios from "axios";
 import dotenv from "dotenv";
+import db from "../config/db.js";
 import { getLocationFromCoords } from "../utils/location.js";
 
 dotenv.config();
@@ -11,6 +12,7 @@ dotenv.config();
 export const searchVideosByLocation = async (req, res) => {
   try {
     const { query, lat, lng } = req.query;
+    const userId = req.user.id; // Del token JWT
 
     if (!query) return res.status(400).json({ error: "Falta la palabra clave (query)" });
     if (!lat || !lng)
@@ -58,118 +60,36 @@ export const searchVideosByLocation = async (req, res) => {
       region: regionCode,
     }));
 
+    // 4️⃣ GUARDAR EN HISTORIAL (search_logs)
+    try {
+      await db.query(
+        "INSERT INTO search_logs (user_id, query, region, latitude, longitude) VALUES (?, ?, ?, ?, ?)",
+        [userId, query, country, parseFloat(lat), parseFloat(lng)]
+      );
+      console.log("✅ Búsqueda guardada en historial");
+    } catch (historyError) {
+      console.error("⚠️ Error guardando historial:", historyError.message);
+      // No detener la respuesta por error en historial
+    }
+
     res.json({ region: country, resultados: videos });
   } catch (error) {
     console.error("Error buscando videos:", error.message);
     res.status(500).json({ error: "Error al obtener videos" });
   }
-  
 };
 
 export const getSearchHistory = async (req, res) => {
   try {
     const userId = req.user.id;
     const [rows] = await db.query(
-      "SELECT query, region, latitude, longitude, searched_at FROM search_logs WHERE user_id = ? ORDER BY searched_at DESC",
+      "SELECT query, region, latitude, longitude, searched_at FROM search_logs WHERE user_id = ? ORDER BY searched_at DESC LIMIT 20",
       [userId]
     );
     res.json(rows);
   } catch (error) {
+    console.error("Error obteniendo historial:", error);
     res.status(500).json({ error: "Error al obtener historial" });
   }
 };
 
-import db from "../config/db.js";
-
-// ✅ Agregar comentario
-export const addComment = async (req, res) => {
-  const { videoId } = req.params;
-  const { comment } = req.body;
-  const userId = req.user.id;
-
-  try {
-    await db.query("INSERT INTO comments (user_id, video_id, comment) VALUES (?, ?, ?)", [
-      userId,
-      videoId,
-      comment,
-    ]);
-    res.json({ message: "Comentario agregado correctamente" });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Error al agregar el comentario" });
-  }
-};
-
-// ✅ Obtener comentarios de un video
-export const getComments = async (req, res) => {
-  const { videoId } = req.params;
-
-  try {
-    const [rows] = await db.query(
-      `SELECT u.username, c.comment, c.created_at
-       FROM comments c
-       JOIN users u ON c.user_id = u.id
-       WHERE c.video_id = ?
-       ORDER BY c.created_at DESC`,
-      [videoId]
-    );
-
-    res.json(rows);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Error al obtener los comentarios" });
-  }
-};
-
-// ✅ Like / Unlike video
-export const toggleLike = async (req, res) => {
-  const { videoId } = req.params;
-  const userId = req.user.id;
-
-  try {
-    // Verificamos si ya existe un like
-    const [rows] = await db.query("SELECT * FROM likes WHERE user_id = ? AND video_id = ?", [
-      userId,
-      videoId,
-    ]);
-
-    if (rows.length > 0) {
-      // Ya dio like → eliminar
-      await db.query("DELETE FROM likes WHERE user_id = ? AND video_id = ?", [userId, videoId]);
-      return res.json({ liked: false, message: "Like eliminado" });
-    } else {
-      // No ha dado like → agregar
-      await db.query("INSERT INTO likes (user_id, video_id) VALUES (?, ?)", [userId, videoId]);
-      return res.json({ liked: true, message: "Like agregado" });
-    }
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Error al procesar el like" });
-  }
-};
-
-// ✅ Obtener total de likes y si el usuario actual dio like
-export const getLikes = async (req, res) => {
-  const { videoId } = req.params;
-  const userId = req.user.id;
-
-  try {
-    const [[{ total_likes }]] = await db.query(
-      "SELECT COUNT(*) AS total_likes FROM likes WHERE video_id = ?",
-      [videoId]
-    );
-
-    const [userLike] = await db.query(
-      "SELECT * FROM likes WHERE user_id = ? AND video_id = ?",
-      [userId, videoId]
-    );
-
-    res.json({
-      total_likes,
-      user_liked: userLike.length > 0,
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Error al obtener los likes" });
-  }
-};

@@ -36,3 +36,49 @@ export const changePassword = async (req, res) => {
     res.status(500).json({ message: "Error al cambiar contraseña", error });
   }
 };
+
+export const updateProfilePicture = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { profile_picture } = req.body;
+
+    if (!profile_picture) {
+      return res.status(400).json({ message: "Falta la imagen en base64" });
+    }
+
+    await db.query(
+      "UPDATE users SET profile_picture=? WHERE id=?",
+      [profile_picture, userId]
+    );
+
+    res.json({ 
+      message: "Foto de perfil actualizada correctamente",
+      profile_picture 
+    });
+  } catch (error) {
+    console.error("Error actualizando foto:", error);
+    res.status(500).json({ message: "Error al actualizar foto", error: error.message });
+  }
+};
+
+export const getProfile = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    
+    const [rows] = await db.query(
+      "SELECT id, username, email, profile_picture, nationality, language, safe_mode FROM users WHERE id=?",
+      [userId]
+    );
+    
+    if (rows.length === 0) {
+      return res.status(404).json({ message: "Usuario no encontrado" });
+    }
+    
+    res.json(rows[0]);
+  } catch (error) {
+    console.error("Error obteniendo perfil:", error);
+    res.status(500).json({ message: "Error al obtener perfil", error: error.message });
+  }
+};
+
+
